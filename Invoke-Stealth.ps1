@@ -1,3 +1,42 @@
+<#
+.SYNOPSIS
+    Invoke-Stealth is a Simple & Powerful PowerShell Script Obfuscator.
+
+.DESCRIPTION
+    This tool helps you to automate the obfuscation process of any script written in PowerShell with different techniques.
+    You can use any of them separately, together or all of them sequentially with ease, from Windows or Linux.
+
+.PARAMETER InvokePath
+    The path to the PowerShell script you want to obfuscate.
+
+.PARAMETER Paramt
+    Reserved for future use or internal parameter passing.
+
+.PARAMETER Technique
+    The obfuscation technique to use. Options include:
+    - Chameleon: Substitute strings and concatenate variables
+    - BetterXencrypt: Compresses and encrypts with random iterations
+    - PyFuscation: Obfuscate functions, variables and parameters
+    - ReverseB64: Encode with base64 and reverse it to avoid detections
+    - PSObfuscation: Convert content to bytes and compress with Gzip
+    - All: Sequentially executes all techniques described above
+
+.PARAMETER NoBanner
+    Use "-nobanner" to suppress the banner display on execution.
+
+.EXAMPLE
+    .\Invoke-Stealth.ps1 script.ps1 -technique Chameleon
+    Obfuscates 'script.ps1' using the Chameleon technique.
+
+.EXAMPLE
+    .\Invoke-Stealth.ps1 script.ps1 -technique All -nobanner
+    Obfuscates 'script.ps1' using all available techniques sequentially without displaying the banner.
+
+.NOTES
+    Author: @JoelGMSec
+    Website: https://darkbyte.net
+#>
+
 ﻿#================================#
 #  Invoke-Stealth by @JoelGMSec  #
 #      https://darkbyte.net      #
@@ -11,6 +50,10 @@ $Technique = $args[2]
 $NoBanner = $args[3]
 
 # Banner
+<#
+.SYNOPSIS
+    Displays the ASCII art banner for the tool.
+#>
 function Show-Banner {
 Write-Host
 Write-host "  ___                 _             ____  _             _ _   _      " -ForegroundColor Blue
@@ -23,6 +66,10 @@ Write-host "  ------------------------- by @JoelGMSec ------------------------- 
 Write-host }
 
 # Help
+<#
+.SYNOPSIS
+    Displays the help menu and usage information.
+#>
 function Show-Help {
 Write-host ; Write-Host " Info: " -ForegroundColor Yellow -NoNewLine ; Write-Host " This tool helps you to automate the obfuscation process of"
 Write-Host "        any script written in PowerShell with different techniques"
@@ -46,17 +93,33 @@ if ($CheckPath){ $local = "True" ; Get-ChildItem -Path $pwd -Recurse | Unblock-F
 if (($InvokePath -notlike "*/*") -and ($InvokePath -notlike "*\*")){ $InvokePath = "`"$pwd/$($args[0])`"" }
 
 # Functions
+<#
+.SYNOPSIS
+    Tests if a command exists in the current session.
+.PARAMETER command
+    The name of the command to test.
+#>
 function Test-Command { Param ($command)
 $oldPreference = $ErrorActionPreference ; $ErrorActionPreference = 'stop'
 try { if(Get-Command $command){RETURN $true }}
 Catch { RETURN $false } ; Finally { $ErrorActionPreference=$oldPreference }}
 
+<#
+.SYNOPSIS
+    Executes the Chameleon obfuscation technique.
+    Requires Python 3.
+#>
 function Load-Chameleon {
 $TestChameleon = Test-Command python3 ; if ($TestChameleon -in 'True'){ 
 Write-Host "[+] Loading Chameleon and doing some obfuscation.. " -ForegroundColor Blue -NoNewline
 $Chameleon = python3 ./Resources/Chameleon/chameleon.py -a $InvokePath -o $InvokePath 2>&1> $null
 Write-Host "[OK]" -ForegroundColor Green ; Write-Host ; del function_mapping.json -ErrorAction SilentlyContinue }}
 
+<#
+.SYNOPSIS
+    Executes the BetterXencrypt encryption technique.
+    Compresses and encrypts the script using random iterations.
+#>
 function Load-BetterXencrypt {
 if($NoBanner -like '*-nobanner') { Write-Host } else {
 if($Technique -in 'All') { Write-Host "[!] Avoid mixing BetterXencrypt with another techniques.. " -ForegroundColor Red -NoNewline }
@@ -66,6 +129,11 @@ if ($local){ Import-Module $pwd\Resources\BetterXencrypt\BetterXencrypt.ps1 -For
 Import-Module $pwd\BetterXencrypt.ps1 -Force } ; Invoke-BetterXencrypt -InFile $InvokePath -OutFile $InvokePath -Iterations $RandomNumber 2>&1> $null }
 Write-Host "[OK]" -ForegroundColor Green ; Write-Host ; del BetterXencrypt.ps1 -ErrorAction SilentlyContinue }}
 
+<#
+.SYNOPSIS
+    Executes the PyFuscation technique.
+    Obfuscates functions, variables, and parameters. Requires Python 3.
+#>
 function Load-PyFuscation {
 $TestPyFuscation = Test-Command python3 ; if ($TestPyFuscation -in 'True'){ 
 if($Technique -like '*Chameleon*' -or '*all*') { $some = 'more' } else { $some = 'some' }
@@ -74,6 +142,10 @@ $PyExecution = python3 ./Resources/PyFuscation/PyFuscation.py -fvp --ps $InvokeP
 $PyFuscation = "$pwd/Resources/PyFuscation/tmp/script.ps1" ; Clear-Content $InvokePath ; Add-Content $InvokePath $(Get-Content $PyFuscation -ErrorAction SilentlyContinue)}
 Write-Host "[OK]" -ForegroundColor Green ; Write-Host ; del "$pwd/Resources/PyFuscation/tmp" -R -Force -ErrorAction SilentlyContinue }}
 
+<#
+.SYNOPSIS
+    Encodes the script payload in Base64, reverses the string, and wraps it in a decoder stub.
+#>
 function Rev64-Encoder {
 Write-Host "[+] Encoding with base64 and reverse it to avoid detections.. " -ForegroundColor Blue -NoNewline
 $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($InvokePath)) ; $b64 = "`"$base64`""
@@ -87,6 +159,11 @@ $RandomCode = '$pwn = ' + $RandomIEX + ' ; New-Alias -name pwn -Value $pwn -Forc
 $RandomCode = ($RandomCode -split "" | %{if(@(0..1) | Get-Random){$_.toUpper()}else{$_.toLower()}}) -join "" ; Add-Content $InvokePath $RandomCode
 Write-Host "[OK]" -ForegroundColor Green ; Write-Host }
 
+<#
+.SYNOPSIS
+    Executes the PSObfuscation technique.
+    Converts script content to bytes and compresses with Gzip.
+#>
 function Load-PSObfuscation {
 Write-Host "[+] Loading PSObfuscation and randomizing script.. " -ForegroundColor Blue -NoNewline
 if ($local){ Import-Module $pwd\Resources\PSObfuscation\Invoke-PSObfuscation.ps1 -Force } else {
